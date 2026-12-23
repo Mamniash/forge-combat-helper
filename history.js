@@ -4,7 +4,7 @@ export function historyEvent(kind,visibility,rows,{id=crypto.randomUUID(),abilit
  const saves=kind==='saves';
  return {id,kind,target:visibility,timestamp:Date.now(),...(saves?{ability,dc}:{}),rows:rows.map(r=>{
   if(saves)return {name:r.name,total:r.save.total,success:r.save.success,...(Array.isArray(r.save.dice)&&Number.isSafeInteger(r.mod)?{dice:r.save.dice,modifier:r.mod}: {})};
-  return {name:r.name,damage:r.amount,...(r.health?{health:r.health}:{})};
+  return {name:r.name,damage:r.amount};
  })};
 }
 
@@ -13,6 +13,5 @@ export async function publishHistory(obr,event){
  const local=obr.broadcast.sendMessage(HISTORY_CHANNEL,event,{destination:'LOCAL'});
  if(event.target!=='everyone')return local;
  const {dc,...publicEvent}=event;
- publicEvent.rows=event.rows.map(({health,...row})=>row);
  await Promise.all([local,obr.broadcast.sendMessage(HISTORY_CHANNEL,publicEvent,{destination:'REMOTE'})]);
 }
