@@ -22,3 +22,17 @@ test('empty, invalid and missing saves fall through; absent abilities use zero',
  }
  assert.equal(saveModifier({},'con'),0);
 });
+
+import {readTargets} from './targets.js';
+test('selected characters with no Forge scene stats are reported, even with usable tokens in the selection',()=>{
+ const raw={id:'a',layer:'CHARACTER',name:'Ашёт',metadata:{}};
+ const map={id:'map',layer:'MAP',name:'Map',metadata:{}};
+ const ready={id:'b',layer:'CHARACTER',metadata:{[PREFIX+'name']:'Гон',[PREFIX+'Z005']:32,[PREFIX+'Z024']:'+3'}};
+ const selection=readTargets([raw,map,ready],'dex');
+ assert.deepEqual(selection.missing,['Ашёт']);assert.equal(selection.targets.length,1);
+ raw.metadata={[PREFIX+'name']:'Ашёт',[PREFIX+'Z005']:20,[PREFIX+'Z024']:2};
+ selection.targets[0].mode=-1;selection.targets[0].defense='resist';
+ const loaded=readTargets([raw,map,ready],'dex',selection.targets);
+ assert.deepEqual(loaded.missing,[]);assert.equal(loaded.targets[0].hp,20);
+ assert.equal(loaded.targets[1].mode,-1);assert.equal(loaded.targets[1].defense,'resist');
+});
