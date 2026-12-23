@@ -36,3 +36,20 @@ test('selected characters with no Forge scene stats are reported, even with usab
  assert.deepEqual(loaded.missing,[]);assert.equal(loaded.targets[0].hp,20);
  assert.equal(loaded.targets[1].mode,-1);assert.equal(loaded.targets[1].defense,'resist');
 });
+
+import {parseCatalog,prepareUnit,prepareSelection} from './catalog.js';
+test('catalog preparation copies Forge attributes once, without initiative and party flags',async()=>{
+ const raw={name:'Hero',metadata:{[PREFIX+'name']:'Hero',[PREFIX+'Z005']:43,[PREFIX+'Z006']:43,[PREFIX+'Z024']:2,[PREFIX+'in-party']:true,[PREFIX+'on-list']:true,[PREFIX+'init']:19}};
+ const [entry]=parseCatalog([raw]);
+ const token={id:'a',layer:'CHARACTER',name:'Hero',metadata:{'other/setting':true}};
+ assert.equal(prepareUnit(token,entry),true);
+ assert.equal(token.metadata[PREFIX+'Z005'],43);assert.equal(token.metadata[PREFIX+'fabd'],true);assert.equal(token.metadata['other/setting'],true);
+ assert.equal(token.metadata[PREFIX+'in-party'],undefined);assert.equal(token.metadata[PREFIX+'init'],undefined);assert.equal(token.metadata[PREFIX+'on-list'],undefined);
+ token.metadata[PREFIX+'Z005']=8;assert.equal(prepareUnit(token,entry),false);assert.equal(token.metadata[PREFIX+'Z005'],8);
+ const fresh={id:'b',layer:'CHARACTER',name:'Hero',metadata:{}};
+ const obr={scene:{items:{updateItems:async(ids,fn)=>fn([fresh]),getItems:async()=>[fresh]}}};
+ const catalog={find:async name=>name==='Hero'?entry:undefined};
+ await prepareSelection(obr,[fresh],catalog,()=>false);assert.deepEqual(fresh.metadata,{});
+ await prepareSelection(obr,[fresh],catalog,()=>true);assert.equal(fresh.metadata[PREFIX+'Z005'],43);
+ assert.throws(()=>parseCatalog([{metadata:{[PREFIX+'name']:'Bad'}}]));
+});

@@ -21,3 +21,12 @@ test('history uses the actual roll ID, and public records omit private combat da
  messages.length=0;await publishHistory(obr,historyEvent('damage','self',rows));
  assert.equal(messages.length,1);assert.deepEqual(messages[0].data.rows,[{name:'Hero',damage:7}]);
 });
+
+test('damage transfers include hit changes only for the local GM',async()=>{
+ const sent=[],obr={broadcast:{sendMessage:async(c,data,o)=>sent.push({data,o})}};
+ const event=historyEvent('damage','everyone',[{name:'Hero',amount:8,health:{hpBefore:30,hpAfter:25,tempBefore:3,tempAfter:0}}]);
+ await publishHistory(obr,event);
+ assert.equal(sent[0].data.rows[0].health.hpAfter,25);assert.equal(sent[1].data.rows[0].health,undefined);
+ const save=historyEvent('saves','self',[{name:'Hero',mod:3,save:{total:19,success:true,dice:[16,4]}}],{ability:'dex',dc:15});
+ assert.deepEqual(save.rows[0].dice,[16,4]);assert.equal(save.rows[0].modifier,3);
+});

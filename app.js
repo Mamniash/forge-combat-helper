@@ -5,9 +5,10 @@ import {RESULT_KEY,publicResults} from './shared.js';
 import {historyEvent,publishHistory} from './history.js';
 import './theme.js';
 import {readTargets} from './targets.js';
+import {openCatalog,parseCatalog,prepareSelection} from './catalog.js';
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let targets=[],results=[],undo=null,sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,pendingIds=null,locked=false;
-let storageKey=null,totalDamage=0,selectedIds=[],missing=[];
+let storageKey=null,totalDamage=0,selectedIds=[],missing=[],catalog=null,catalogCount=0;
 let publicState='rolled',publishQueue=Promise.resolve();
 const fields=['ability','dc','damage','success','visibility'];
 function persist(){
@@ -29,7 +30,7 @@ async function restore(){
  totalDamage=saved.totalDamage||0;publicState=saved.publicState||'rolled';
  renderTargets();if(results.length)renderResults();
  if(publicState==='undone')$('panel').dataset.phase='undone';lock(!!saved.locked);$('apply').disabled=!results.length||!!results.applied;$('undo').disabled=!undo;
- message(saved.status||'');return true;
+ message(saved.status==='Выдели токены на карте'?'':saved.status||'');return true;
 }
 function publish(){
  persist(); const epoch=sceneEpoch,data=results.length?publicResults(results,publicState):null;
@@ -56,11 +57,31 @@ function renderTargets(){
  $('targets').querySelectorAll('select').forEach(el=>{el.value=String(targets[+el.dataset.i][el.dataset.field]);el.onchange=()=>{targets[+el.dataset.i][el.dataset.field]=el.dataset.field==='mode'?+el.value:el.value;reset();persist();};});
 }
 function selectionMessage(){
- if(missing.length){const names=missing.slice(0,3).join(', ')+(missing.length>3?` и ещё ${missing.length-3}`:'');return `Forge ещё не подготовил: ${names}. Открой View Unit у этих токенов, затем выдели их.`;}
- return targets.length?'':'Выдели токены на карте';
+ if(missing.length){const names=missing.slice(0,3).join(', ')+(missing.length>3?` и ещё ${missing.length-3}`:'');return `Нет карточек: ${names}. ${catalogCount?'Обнови коллекцию через кнопку импорта.':'Импортируй коллекцию Forge через кнопку вверху.'}`;}
+ return '';
 }
+function refreshCatalogLabel(){
+ $('catalog').title=catalogCount?`Обновить коллекцию Forge (${catalogCount})`:'Импортировать коллекцию Forge';
+ $('catalog').setAttribute('aria-label',$('catalog').title);
+ $('catalog').classList.toggle('has-catalog',catalogCount>0);
+}
+$('catalog').onclick=()=>$('catalog-file').click();
+$('catalog-file').onchange=async()=>{
+ const files=[...$('catalog-file').files];$('catalog-file').value='';if(!files.length)return;
+ $('catalog').disabled=true;
+ try{
+  if(!catalog)throw Error('Локальное хранилище коллекции недоступно');
+  const entries=(await Promise.all(files.map(async file=>parseCatalog(JSON.parse(await file.text()))))).flat();
+  await catalog.put(entries);catalogCount=await catalog.count();refreshCatalogLabel();
+  if(!locked&&!busy)await loadTargets(selectedIds,true);
+  message(`Коллекция Forge: ${catalogCount} карточек`);
+ }catch(e){message(e.message);}finally{$('catalog').disabled=false;}
+};
 async function loadTargets(ids,force=false){
- if(locked)return;const version=++targetVersion,epoch=sceneEpoch;await check();const items=ids.length?await OBR.scene.items.getItems(ids):[];if(version!==targetVersion||epoch!==sceneEpoch)return;
+ if(locked)return;const version=++targetVersion,epoch=sceneEpoch;await check();let items=ids.length?await OBR.scene.items.getItems(ids):[];
+ const active=()=>version===targetVersion&&epoch===sceneEpoch&&!locked;
+ if(!active())return;
+ items=await prepareSelection(OBR,items,catalog,active);if(!active())return;
  const next=readTargets(items,$('ability').value,targets);
  if(!force&&JSON.stringify(next.targets)===JSON.stringify(targets)&&JSON.stringify(next.missing)===JSON.stringify(missing))return;
  targets=next.targets;missing=next.missing;reset();renderTargets();message(selectionMessage());persist();
@@ -73,7 +94,7 @@ function renderResults(){
  $('results').querySelectorAll('input').forEach(el=>el.disabled=!!results.applied);
 }
 bind('roll',async()=>{
- if(results.length)return;await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage());lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value,visibility=$('visibility').value;
+ if(results.length)return;await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage()||'Выдели токены на карте');lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value,visibility=$('visibility').value;
  if(dc<1||dc>100)throw Error('СЛ: 1–100');
  const notation=$('damage').value.toLowerCase().replaceAll('к','d').replace(/\s/g,'');
  if(!/^(?:\d+d\d+|\d+)(?:[+-](?:\d+d\d+|\d+))*$/.test(notation))throw Error('Урон: например 8d6+2');
@@ -87,8 +108,8 @@ bind('roll',async()=>{
  totalDamage=d.totalValue;renderResults();
  publicState='rolled';const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc});await publish();await record(event,'');
 });
-bind('apply',async()=>{await check();if(!results.length||results.applied)throw Error('Нет новых результатов');for(const el of $('results').querySelectorAll('input')){const r=results[+el.dataset.result];r.amount=number(el.value,'Урон');health(r.hp,r.temp,r.amount);}const ids=results.map(r=>r.id);const current=await OBR.scene.items.getItems(ids);if(current.length!==ids.length)throw Error('Одна из целей удалена. Загрузите цели заново.');const changes=[];await OBR.scene.items.updateItems(ids,items=>{for(const r of results){const item=items.find(t=>t.id===r.id);const m=item.metadata;if(number(m[P+'Z005'],'Хиты')!==r.hp||number(m[P+'Z042']??0,'Временные хиты')!==r.temp)throw Error('Хиты изменились: '+r.name+'. Загрузите цели заново.');}for(const r of results){const item=items.find(t=>t.id===r.id),m=item.metadata,h=health(r.hp,r.temp,r.amount);changes.push({id:r.id,before:{hp:m[P+'Z005'],temp:m[P+'Z042']},after:h});m[P+'Z005']=h.hp;m[P+'Z042']=h.temp;}});undo={sceneId,changes,visibility:$('visibility').value,historyRows:results.map(r=>({name:r.name,amount:r.amount}))};results.applied=true;$('panel').dataset.phase='applied';$('results').querySelectorAll('input').forEach(el=>el.disabled=true);$('undo').disabled=false;publicState='applied';const event=historyEvent('damage',undo.visibility,undo.historyRows);await publish();await record(event,'Урон применён');});
-bind('undo',async()=>{await check();if(!undo||undo.sceneId!==sceneId)throw Error('Нет применения для отмены');const ids=undo.changes.map(x=>x.id);if((await OBR.scene.items.getItems(ids)).length!==ids.length)throw Error('Цель удалена — отмена невозможна');await OBR.scene.items.updateItems(ids,items=>{for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(Number(m[P+'Z005'])!==c.after.hp||Number(m[P+'Z042']??0)!==c.after.temp)throw Error('После применения хиты изменились. Отмена остановлена.');}for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;m[P+'Z005']=c.before.hp;if(c.before.temp===undefined)delete m[P+'Z042'];else m[P+'Z042']=c.before.temp;}});const restored=undo.changes.map((c,i)=>({name:undo.historyRows?.[i]?.name||results.find(r=>r.id===c.id)?.name||'Цель',amount:Number(c.before.hp)-c.after.hp+Number(c.before.temp??0)-c.after.temp}));const visibility=undo.visibility||$('visibility').value;undo=null;publicState='undone';$('panel').dataset.phase='undone';await publish();await record(historyEvent('undo',visibility,restored),'Урон отменён');});
+bind('apply',async()=>{await check();if(!results.length||results.applied)throw Error('Нет новых результатов');for(const el of $('results').querySelectorAll('input')){const r=results[+el.dataset.result];r.amount=number(el.value,'Урон');health(r.hp,r.temp,r.amount);}const ids=results.map(r=>r.id);const current=await OBR.scene.items.getItems(ids);if(current.length!==ids.length)throw Error('Одна из целей удалена. Загрузите цели заново.');const changes=[];await OBR.scene.items.updateItems(ids,items=>{for(const r of results){const item=items.find(t=>t.id===r.id);const m=item.metadata;if(number(m[P+'Z005'],'Хиты')!==r.hp||number(m[P+'Z042']??0,'Временные хиты')!==r.temp)throw Error('Хиты изменились: '+r.name+'. Загрузите цели заново.');}for(const r of results){const item=items.find(t=>t.id===r.id),m=item.metadata,h=health(r.hp,r.temp,r.amount);changes.push({id:r.id,before:{hp:m[P+'Z005'],temp:m[P+'Z042']},after:h});m[P+'Z005']=h.hp;m[P+'Z042']=h.temp;}});undo={sceneId,changes,visibility:$('visibility').value,historyRows:results.map((r,i)=>({name:r.name,amount:r.amount,health:{hpBefore:r.hp,hpAfter:changes[i].after.hp,tempBefore:r.temp,tempAfter:changes[i].after.temp}}))};results.applied=true;$('panel').dataset.phase='applied';$('results').querySelectorAll('input').forEach(el=>el.disabled=true);$('undo').disabled=false;publicState='applied';const event=historyEvent('damage',undo.visibility,undo.historyRows);await publish();await record(event,'Урон применён');});
+bind('undo',async()=>{await check();if(!undo||undo.sceneId!==sceneId)throw Error('Нет применения для отмены');const ids=undo.changes.map(x=>x.id);if((await OBR.scene.items.getItems(ids)).length!==ids.length)throw Error('Цель удалена — отмена невозможна');await OBR.scene.items.updateItems(ids,items=>{for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(Number(m[P+'Z005'])!==c.after.hp||Number(m[P+'Z042']??0)!==c.after.temp)throw Error('После применения хиты изменились. Отмена остановлена.');}for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;m[P+'Z005']=c.before.hp;if(c.before.temp===undefined)delete m[P+'Z042'];else m[P+'Z042']=c.before.temp;}});const restored=undo.changes.map((c,i)=>({name:undo.historyRows?.[i]?.name||results.find(r=>r.id===c.id)?.name||'Цель',amount:Number(c.before.hp)-c.after.hp+Number(c.before.temp??0)-c.after.temp,health:{hpBefore:c.after.hp,hpAfter:Number(c.before.hp),tempBefore:c.after.temp,tempAfter:Number(c.before.temp??0)}}));const visibility=undo.visibility||$('visibility').value;undo=null;publicState='undone';$('panel').dataset.phase='undone';await publish();await record(historyEvent('undo',visibility,restored),'Урон отменён');});
 bind('clear',async()=>{lock(false);pendingIds=null;undo=null;reset();await publish();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
 OBR.onReady(async()=>{
  if(await OBR.player.getRole()!=='GM'){location.replace('./viewer.html');return;}
@@ -97,6 +118,7 @@ OBR.onReady(async()=>{
   const epoch=sceneEpoch;initializing=true;
   try{
    await check();$('controls').disabled=false;await restore();
+   if(!catalog){try{catalog=await openCatalog(await OBR.player.getId());catalogCount=await catalog.count();refreshCatalogLabel();}catch(e){console.warn('Forge collection',e);}}
    if(epoch!==sceneEpoch)return;
    selectedIds=await OBR.player.getSelection()||[];
    if(!locked)await loadTargets(selectedIds,true);
