@@ -1,10 +1,12 @@
 import OBR from './sdk.js';
 import {RESULT_KEY} from './shared.js';
+import './theme.js';
 const $=id=>document.getElementById(id);
 $('close').onclick=()=>OBR.popover.close('local.forge-combat/panel');
 function render(metadata){
  const data=metadata[RESULT_KEY];
  $('results').replaceChildren();
+ $('panel').dataset.phase=data?.state||'setup';
  $('status').textContent= data?.rows?.length?({rolled:'Ожидает применения',applied:'Урон применён',undone:'Урон отменён'}[data.state]||''):'Пока нет результатов';
  if(!Array.isArray(data?.rows)||!data.rows.length)return;
  const table=document.createElement('table'),head=table.createTHead().insertRow();

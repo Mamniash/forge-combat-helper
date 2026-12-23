@@ -7,3 +7,17 @@ test('roll error rejects and clears listeners',async()=>{const m=mock((c,d,o,emi
 test('timeout rejects without inventing a result',async()=>{const m=mock(()=>{});await assert.rejects(diceRoll(m.api,'1d20','self',5),/не ответил/);assert.equal(m.count(),0);});
 test('batch targets matched by labels even if group order differs',()=>{const t=[{mod:2,mode:1},{mod:-1,mode:-1}];assert.equal(saveNotation(t),'2d20kh1#FC0+2, 2d20kl1#FC1-1');assert.deepEqual(saveTotals({groups:[{description:'FC1',diceType:'d20',total:4,dice:[{value:4},{value:18}]},{description:'FC0',diceType:'d20',total:19,dice:[{value:2},{value:19}]}]},t).map(s=>s.total),[21,3]);});
 test('missing or ambiguous groups fail closed',()=>{assert.throws(()=>saveTotals({groups:[]},[{mod:2}]),/сопоставить/);const g={description:'FC0',diceType:'d20',total:5};assert.throws(()=>saveTotals({groups:[g,g]},[{mod:2}]));});
+
+import {historyEvent,publishHistory,HISTORY_CHANNEL} from './history.js';
+test('history uses the actual roll ID, and public records omit private combat data',async()=>{
+ const messages=[];const obr={broadcast:{sendMessage:async(channel,data,opts)=>messages.push({channel,data,opts})}};
+ const rows=[{name:'Hero',hp:30,temp:5,amount:7,save:{total:16,success:true}}];
+ const event=historyEvent('saves','everyone',rows,{id:'roll1',ability:'dex',dc:15});
+ await publishHistory(obr,event);
+ assert.equal(event.id,'roll1');assert.equal(messages[0].channel,HISTORY_CHANNEL);
+ assert.equal(messages[0].opts.destination,'LOCAL');assert.equal(messages[0].data.dc,15);
+ assert.equal(messages[1].opts.destination,'REMOTE');assert.equal(messages[1].data.dc,undefined);
+ assert.deepEqual(messages[1].data.rows,[{name:'Hero',total:16,success:true}]);
+ messages.length=0;await publishHistory(obr,historyEvent('damage','self',rows));
+ assert.equal(messages.length,1);assert.deepEqual(messages[0].data.rows,[{name:'Hero',damage:7}]);
+});
