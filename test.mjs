@@ -53,3 +53,9 @@ test('catalog preparation copies Forge attributes once, without initiative and p
  await prepareSelection(obr,[fresh],catalog,()=>true);assert.equal(fresh.metadata[PREFIX+'Z005'],43);
  assert.throws(()=>parseCatalog([{metadata:{[PREFIX+'name']:'Bad'}}]));
 });
+
+test('native collection import skips incomplete records and preserves distinct Unicode spellings',()=>{
+ const good=name=>({name,metadata:{[PREFIX+'name']:name,[PREFIX+'Z005']:5}});
+ const skipped=[];const entries=parseCatalog([good('Кон_Чен_Ый'),good('Кон_Чен_Ыи\u0306'),{name:'Тассел',metadata:{[PREFIX+'name']:'Тассел'}}],name=>skipped.push(name));
+ assert.equal(entries.length,2);assert.deepEqual(skipped,['Тассел']);
+});

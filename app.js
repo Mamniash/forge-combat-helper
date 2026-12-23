@@ -71,10 +71,10 @@ $('catalog-file').onchange=async()=>{
  $('catalog').disabled=true;
  try{
   if(!catalog)throw Error('Локальное хранилище коллекции недоступно');
-  const entries=(await Promise.all(files.map(async file=>parseCatalog(JSON.parse(await file.text()))))).flat();
+  const skipped=[];const entries=(await Promise.all(files.map(async file=>parseCatalog(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),name=>skipped.push(name))))).flat();
   await catalog.put(entries);catalogCount=await catalog.count();refreshCatalogLabel();
   if(!locked&&!busy)await loadTargets(selectedIds,true);
-  message(`Коллекция Forge: ${catalogCount} карточек`);
+  message(`Коллекция Forge: ${catalogCount} карточек${skipped.length?` · без характеристик: ${skipped.slice(0,3).join(', ')}${skipped.length>3?` и ещё ${skipped.length-3}`:''}`:''}`);
  }catch(e){message(e.message);}finally{$('catalog').disabled=false;}
 };
 async function loadTargets(ids,force=false){

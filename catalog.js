@@ -3,23 +3,24 @@ import {PREFIX as P,number} from './core.js';
 const DB_NAME='forge-combat-helper-catalog';
 const STORE='units';
 const statKey=key=>key.startsWith(P)&&/^[A-Z0-9]{1,4}$/.test(key.slice(P.length));
-const cleanName=value=>typeof value==='string'?value.trim().normalize('NFC'):'';
+const cleanName=value=>typeof value==='string'?value.trim():'';
 const hasHp=m=>m[P+'Z005']!==undefined&&m[P+'Z005']!==null&&String(m[P+'Z005']).trim()!=='';
 
-export function parseCatalog(payload){
+export function parseCatalog(payload,onSkip=()=>{}){
  const records=Array.isArray(payload)?payload:Array.isArray(payload?.units)?payload.units:[payload];
  const entries=new Map();
  for(const record of records){
   const metadata=record?.metadata||record;
   const name=cleanName(metadata?.[P+'name']);
-  if(!name||!hasHp(metadata))throw Error('Файл содержит карточку Forge без имени или хитов');
-  if(number(metadata[P+'Z005'],'Хиты '+name)<0)throw Error('Некорректные хиты: '+name);
+  if(!name||!hasHp(metadata)){onSkip(name||cleanName(record?.name)||'Без имени');continue;}
+  try{if(number(metadata[P+'Z005'],'Хиты '+name)<0)throw Error('Некорректные хиты');}
+  catch{onSkip(name);continue;}
   const stats=Object.fromEntries(Object.entries(metadata).filter(([key])=>statKey(key)));
   stats[P+'name']=metadata[P+'name'];
   if(entries.has(name)&&JSON.stringify(entries.get(name).stats)!==JSON.stringify(stats))throw Error('В файле две разные карточки с именем '+name);
   entries.set(name,{name,stats});
  }
- if(!entries.size)throw Error('Коллекция Forge пуста');
+ if(!entries.size)throw Error('В файле нет готовых карточек Forge с именами и хитами');
  return [...entries.values()];
 }
 
