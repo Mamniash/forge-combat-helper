@@ -7,8 +7,11 @@ function render(metadata){
  const data=metadata[RESULT_KEY];
  $('results').replaceChildren();
  $('panel').dataset.phase=data?.state||'setup';
- $('status').textContent= data?.rows?.length?({rolled:'Ожидает применения',applied:'Урон применён',undone:'Урон отменён'}[data.state]||''):'Пока нет результатов';
- if(!Array.isArray(data?.rows)||!data.rows.length)return;
+ $('error').hidden=true;
+ if(!Array.isArray(data?.rows)||!data.rows.length){
+  $('results').textContent='Пока нет результатов';
+  return;
+ }
  const table=document.createElement('table'),head=table.createTHead().insertRow();
  for(const text of ['Цель','Спас','Урон']){const th=document.createElement('th');th.textContent=text;head.append(th);}
  const body=table.createTBody();
@@ -17,7 +20,7 @@ function render(metadata){
 }
 OBR.onReady(async()=>{
  let version=0;
- const refresh=async()=>{const v=++version;render({});try{if(await OBR.scene.isReady()){const m=await OBR.scene.getMetadata();if(v===version)render(m);}}catch(e){$('status').textContent=e.message;}};
+ const refresh=async()=>{const v=++version;render({});try{if(await OBR.scene.isReady()){const m=await OBR.scene.getMetadata();if(v===version)render(m);}}catch(e){$('error').textContent=e.message;$('error').hidden=false;}};
  OBR.scene.onMetadataChange(m=>{version++;render(m);});
  OBR.scene.onReadyChange(refresh);
  await refresh();

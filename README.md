@@ -1,4 +1,4 @@
-# Forge Combat Helper 0.7.0
+# Forge Combat Helper 0.7.1
 
 Узкая панель мастера Owlbear Rodeo: спасы через Dice Forge, применение урона к Forge.
 
