@@ -26,8 +26,6 @@ body { padding: 10px; }
 [hidden] { display: none !important; }
 main { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
-.header-actions { display: flex; align-items: center; gap: 5px; }
-#catalog.has-catalog { color: var(--accent); }
 .heading { display: flex; align-items: center; gap: 9px; min-width: 0; }
 h1 { font-size: 15px; font-weight: 700; margin: 0; white-space: nowrap; }
 .count { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 11px; white-space: nowrap; }

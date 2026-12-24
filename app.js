@@ -5,10 +5,9 @@ import {RESULT_KEY,publicResults} from './shared.js';
 import {historyEvent,publishHistory} from './history.js';
 import './theme.js';
 import {readTargets} from './targets.js';
-import {openCatalog,parseCatalog,prepareSelection} from './catalog.js';
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let targets=[],results=[],undo=null,sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,pendingIds=null,locked=false;
-let storageKey=null,totalDamage=0,selectedIds=[],missing=[],catalog=null,catalogCount=0;
+let storageKey=null,totalDamage=0,selectedIds=[],missing=[];
 let publicState='rolled',publishQueue=Promise.resolve();
 const fields=['ability','dc','damage','success','visibility'];
 function persist(){
@@ -21,6 +20,12 @@ async function restore(){
  let id=meta[key];
  if(!id){id=crypto.randomUUID();await OBR.scene.setMetadata({[key]:id});}
  const player=await OBR.player.getId();if(epoch!==sceneEpoch)return false;
+ // Retire only the derived collection cache from the old import feature.
+ const cacheKey='forge-combat-helper-catalog/'+player;
+ if(!localStorage.getItem(cacheKey+'/retired')&&window.indexedDB){
+  const cleanup=indexedDB.deleteDatabase(cacheKey);
+  cleanup.onsuccess=()=>localStorage.setItem(cacheKey+'/retired','1');
+ }
  storageKey=SOURCE+'/state/'+id+'/'+player;
  let saved;try{saved=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{return false;}
  if(!saved)return false;
@@ -30,7 +35,7 @@ async function restore(){
  totalDamage=saved.totalDamage||0;publicState=saved.publicState||'rolled';
  renderTargets();if(results.length)renderResults();
  if(publicState==='undone')$('panel').dataset.phase='undone';lock(!!saved.locked);$('apply').disabled=!results.length||!!results.applied;$('undo').disabled=!undo;
- message(saved.status==='Выдели токены на карте'?'':saved.status||'');return true;
+ message(saved.status?.startsWith("Коллекция Forge")||saved.status==='Выдели токены на карте'?'':saved.status||'');return true;
 }
 function publish(){
  persist(); const epoch=sceneEpoch,data=results.length?publicResults(results,publicState):null;
@@ -57,31 +62,13 @@ function renderTargets(){
  $('targets').querySelectorAll('select').forEach(el=>{el.value=String(targets[+el.dataset.i][el.dataset.field]);el.onchange=()=>{targets[+el.dataset.i][el.dataset.field]=el.dataset.field==='mode'?+el.value:el.value;reset();persist();};});
 }
 function selectionMessage(){
- if(missing.length){const names=missing.slice(0,3).join(', ')+(missing.length>3?` и ещё ${missing.length-3}`:'');return `Нет карточек: ${names}. ${catalogCount?'Обнови коллекцию через кнопку импорта.':'Импортируй коллекцию Forge через кнопку вверху.'}`;}
+ if(missing.length){const names=missing.slice(0,3).join(', ')+(missing.length>3?` и ещё ${missing.length-3}`:'');return "Forge ещё не загрузил характеристики для "+names+".";}
  return '';
 }
-function refreshCatalogLabel(){
- $('catalog').title=catalogCount?`Обновить коллекцию Forge (${catalogCount})`:'Импортировать коллекцию Forge';
- $('catalog').setAttribute('aria-label',$('catalog').title);
- $('catalog').classList.toggle('has-catalog',catalogCount>0);
-}
-$('catalog').onclick=()=>$('catalog-file').click();
-$('catalog-file').onchange=async()=>{
- const files=[...$('catalog-file').files];$('catalog-file').value='';if(!files.length)return;
- $('catalog').disabled=true;
- try{
-  if(!catalog)throw Error('Локальное хранилище коллекции недоступно');
-  const skipped=[];const entries=(await Promise.all(files.map(async file=>parseCatalog(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),name=>skipped.push(name))))).flat();
-  await catalog.put(entries);catalogCount=await catalog.count();refreshCatalogLabel();
-  if(!locked&&!busy)await loadTargets(selectedIds,true);
-  message(`Коллекция Forge: ${catalogCount} карточек${skipped.length?` · без характеристик: ${skipped.slice(0,3).join(', ')}${skipped.length>3?` и ещё ${skipped.length-3}`:''}`:''}`);
- }catch(e){message(e.message);}finally{$('catalog').disabled=false;}
-};
 async function loadTargets(ids,force=false){
- if(locked)return;const version=++targetVersion,epoch=sceneEpoch;await check();let items=ids.length?await OBR.scene.items.getItems(ids):[];
+ if(locked)return;const version=++targetVersion,epoch=sceneEpoch;await check();const items=ids.length?await OBR.scene.items.getItems(ids):[];
  const active=()=>version===targetVersion&&epoch===sceneEpoch&&!locked;
  if(!active())return;
- items=await prepareSelection(OBR,items,catalog,active);if(!active())return;
  const next=readTargets(items,$('ability').value,targets);
  if(!force&&JSON.stringify(next.targets)===JSON.stringify(targets)&&JSON.stringify(next.missing)===JSON.stringify(missing))return;
  targets=next.targets;missing=next.missing;reset();renderTargets();message(selectionMessage());persist();
@@ -118,7 +105,6 @@ OBR.onReady(async()=>{
   const epoch=sceneEpoch;initializing=true;
   try{
    await check();$('controls').disabled=false;await restore();
-   if(!catalog){try{catalog=await openCatalog(await OBR.player.getId());catalogCount=await catalog.count();refreshCatalogLabel();}catch(e){console.warn('Forge collection',e);}}
    if(epoch!==sceneEpoch)return;
    selectedIds=await OBR.player.getSelection()||[];
    if(!locked)await loadTargets(selectedIds,true);
