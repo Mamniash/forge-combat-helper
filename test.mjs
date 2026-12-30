@@ -36,3 +36,13 @@ test('selected characters with no Forge scene stats are reported, even with usab
  assert.deepEqual(loaded.missing,[]);assert.equal(loaded.targets[0].hp,20);
  assert.equal(loaded.targets[1].mode,-1);assert.equal(loaded.targets[1].defense,'resist');
 });
+
+test('Exhaustion adjusts each target once, including explicit zero and legacy conditions',()=>{
+ const key='com.mamniash.dice-forge/conditions';
+ const items=[{}, {exhaustion:['manual']}, {exhaustionII:['manual']}, {exhaustionV:['manual']}].map((state,i)=>({
+  id:String(i),layer:'CHARACTER',metadata:{[PREFIX+'name']:'Hero',[PREFIX+'Z005']:30,[PREFIX+'Z024']:'+3',[key]:state},
+ }));
+ const {targets}=readTargets(items,'dex');
+ assert.deepEqual(targets.map(t=>t.mod),[3,1,-1,-7]);
+ assert.deepEqual(readTargets(items,'dex',targets).targets.map(t=>t.mod),[3,1,-1,-7]);
+});

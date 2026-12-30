@@ -1,5 +1,15 @@
 import {PREFIX as P,saveModifier,number} from './core.js';
 
+function exhaustionPenalty(metadata){
+ const states=metadata['com.mamniash.dice-forge/conditions'];
+ const levels=['I','II','III','IV','V'];
+ for(let i=levels.length-1;i>=0;i--){
+  const sources=states?.['exhaustion'+levels[i]];
+  if(Array.isArray(sources)&&sources.length)return 2*(i+1);
+ }
+ return Array.isArray(states?.exhaustion)&&states.exhaustion.length?2:0;
+}
+
 // Forge attaches scene statistics when it fabricates a unit. A plain token may
 // already match a library entry but cannot be used until those statistics exist.
 export function readTargets(items,ability,previous=[]){
@@ -11,7 +21,7 @@ export function readTargets(items,ability,previous=[]){
    continue;
   }
   const old=previous.find(t=>t.id===item.id);
-  targets.push({id:item.id,name,hp:number(m[P+'Z005'],'Хиты '+name),temp:number(m[P+'Z042']??0,'Временные хиты '+name),mod:saveModifier(m,ability),mode:old?.mode||0,defense:old?.defense||'normal',notes:`Сопротивления: ${m[P+'Z031']||'—'}; иммунитеты: ${m[P+'Z032']||'—'}; уязвимости: ${m[P+'Z030']||'—'}`});
+  targets.push({id:item.id,name,hp:number(m[P+'Z005'],'Хиты '+name),temp:number(m[P+'Z042']??0,'Временные хиты '+name),mod:saveModifier(m,ability)-exhaustionPenalty(m),mode:old?.mode||0,defense:old?.defense||'normal',notes:`Сопротивления: ${m[P+'Z031']||'—'}; иммунитеты: ${m[P+'Z032']||'—'}; уязвимости: ${m[P+'Z030']||'—'}`});
  }
  return {targets,missing};
 }
