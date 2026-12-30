@@ -1,4 +1,5 @@
 import OBR from './sdk.js';
+import {enableDragging,panelId} from './panel.js';
 import {PREFIX as P,number,damage,health} from './core.js';
 import {ready,diceRoll,saveNotation,saveTotals,SOURCE} from './dice.js';
 import {RESULT_KEY,publicResults} from './shared.js';
@@ -103,7 +104,8 @@ bind('apply',async()=>{await check();if(!results.length||results.applied)throw E
 bind('undo',async()=>{await check();if(!undo||undo.sceneId!==sceneId)throw Error('Нет применения для отмены');const ids=undo.changes.map(x=>x.id);if((await OBR.scene.items.getItems(ids)).length!==ids.length)throw Error('Цель удалена — отмена невозможна');await OBR.scene.items.updateItems(ids,items=>{for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(Number(m[P+'Z005'])!==c.after.hp||Number(m[P+'Z042']??0)!==c.after.temp)throw Error('После применения хиты изменились. Отмена остановлена.');}for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(c.after.hp===0&&Number(c.before.hp)>0)m['com.mamniash.dice-forge/health-undo']=crypto.randomUUID();m[P+'Z005']=c.before.hp;if(c.before.temp===undefined)delete m[P+'Z042'];else m[P+'Z042']=c.before.temp;}});const restored=undo.changes.map((c,i)=>({name:undo.historyRows?.[i]?.name||results.find(r=>r.id===c.id)?.name||'Цель',amount:undo.historyRows?.[i]?.amount??results.find(r=>r.id===c.id)?.amount}));const visibility=undo.visibility||$('visibility').value;undo=null;publicState='undone';$('panel').dataset.phase='undone';await publish();if(restored.every(row=>Number.isSafeInteger(row.amount)))await record(historyEvent('undo',visibility,restored));});
 bind('clear',async()=>{lock(false);pendingIds=null;undo=null;reset();await publish();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
 OBR.onReady(async()=>{
- if(await OBR.player.getRole()!=='GM'){location.replace('./viewer.html');return;}
+ if(await OBR.player.getRole()!=='GM'){await OBR.popover.close(panelId);return;}
+ enableDragging(OBR,document.querySelector('.top'),persist,e=>message(e.message));
  let initializing=true;
  const refresh=async()=>{
   const epoch=sceneEpoch;initializing=true;
@@ -125,6 +127,7 @@ OBR.onReady(async()=>{
   loadTargets(ids).catch(e=>{targets=[];missing=[];reset();renderTargets();message(e.message);});
  }
  OBR.player.onChange(player=>{
+  if(player.role!=='GM'){void OBR.popover.close(panelId);return;}
   const ids=player.selection||[];
   if(JSON.stringify([...ids].sort())===JSON.stringify([...selectedIds].sort()))return;
   selectedIds=ids;updateSelection(ids);

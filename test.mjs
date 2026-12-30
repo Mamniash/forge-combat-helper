@@ -46,3 +46,38 @@ test('Exhaustion adjusts each target once, including explicit zero and legacy co
  assert.deepEqual(targets.map(t=>t.mod),[3,1,-1,-7]);
  assert.deepEqual(readTargets(items,'dex',targets).targets.map(t=>t.mod),[3,1,-1,-7]);
 });
+
+import {panelPosition,openPanel,enableDragging} from './panel.js';
+test('The combat panel stays on screen and cannot be opened by a player',async()=>{
+ const view={width:1200,height:800};
+ assert.deepEqual(panelPosition(view),{left:778,top:90});
+ assert.deepEqual(panelPosition(view,{left:-10,top:400}),{left:0,top:282});
+ assert.deepEqual(panelPosition({width:200,height:200}),{left:0,top:0});
+ await openPanel({player:{getRole:async()=>'PLAYER'},popover:{open:()=>assert.fail()}});
+});
+
+test('Dragging moves the existing panel once on release and keeps its position',async()=>{
+ const saved=new Map(), opened=[];
+ globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+ const obr={player:{getRole:async()=>'GM'},viewport:{getWidth:async()=>1200,getHeight:async()=>800},
+  popover:{open:async options=>opened.push(options)}};
+ await openPanel(obr);
+ const header={setPointerCapture(){},classList:{add(){},remove(){}}};
+ let persisted=0;
+ enableDragging(obr,header,()=>persisted++,assert.fail);
+ const event={pointerId:1,button:0,target:{closest:()=>false},screenX:900,screenY:100,preventDefault(){}};
+ header.onpointerdown(event);
+ header.onpointerup({...event,screenX:800,screenY:130});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(persisted,1);
+ assert.equal(opened.length,2);
+ assert.equal(opened[1].id,opened[0].id);
+ assert.equal(opened[1].disableClickAway,true);
+ assert.deepEqual(opened[1].anchorPosition,{left:678,top:120});
+ await openPanel(obr);
+ assert.deepEqual(opened[2].anchorPosition,opened[1].anchorPosition);
+ header.onpointerdown({...event,target:{closest:()=>true}});
+ header.onpointerup({...event,screenX:700});
+ assert.equal(persisted,1);
+ delete globalThis.localStorage;
+});

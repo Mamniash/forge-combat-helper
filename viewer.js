@@ -19,6 +19,7 @@ function render(metadata){
  $('results').append(table);
 }
 OBR.onReady(async()=>{
+ if(await OBR.player.getRole()!=='GM'){await OBR.popover.close('local.forge-combat/panel');return;}
  let version=0;
  const refresh=async()=>{const v=++version;render({});try{if(await OBR.scene.isReady()){const m=await OBR.scene.getMetadata();if(v===version)render(m);}}catch(e){$('error').textContent=e.message;$('error').hidden=false;}};
  OBR.scene.onMetadataChange(m=>{version++;render(m);});
