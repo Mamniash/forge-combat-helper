@@ -8,7 +8,15 @@ export function historyEvent(kind,visibility,rows,{id=crypto.randomUUID(),abilit
  })};
 }
 
-export async function publishHistory(obr,event){
+export async function publishHistory(obr,event,targets=[]){
+ if(event.kind==='damage'){
+  for(const row of targets){
+   if(row.amount<=0)continue;
+   await obr.broadcast.sendMessage('com.mamniash.dice-forge/concentration',{
+    id:event.id+'/'+row.id,targetId:row.id,amount:row.amount,target:event.target,
+   },{destination:'LOCAL'});
+  }
+ }
  // The local GM gets the DC; public records contain the same results players can see in the viewer.
  const local=obr.broadcast.sendMessage(HISTORY_CHANNEL,event,{destination:'LOCAL'});
  if(event.target!=='everyone')return local;

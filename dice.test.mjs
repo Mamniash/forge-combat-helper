@@ -30,3 +30,16 @@ test('damage transfers omit hit changes for all viewers',async()=>{
  const save=historyEvent('saves','self',[{name:'Hero',mod:3,save:{total:19,success:true,dice:[16,4]}}],{ability:'dex',dc:15});
  assert.deepEqual(save.rows[0].dice,[16,4]);assert.equal(save.rows[0].modifier,3);
 });
+
+test('Only positive applied damage sends one local concentration check per token',async()=>{
+ const messages=[];
+ const obr={broadcast:{sendMessage:async(channel,data,opts)=>messages.push({channel,data,opts})}};
+ const rows=[{id:'one',name:'A',amount:23},{id:'two',name:'B',amount:0},{id:'three',name:'C',amount:5}];
+ await publishHistory(obr,historyEvent('damage','everyone',rows,{id:'hit'}),rows);
+ const checks=messages.filter(m=>m.channel.endsWith('/concentration'));
+ assert.deepEqual(checks.map(m=>[m.data.targetId,m.data.amount,m.opts.destination]),[['one',23,'LOCAL'],['three',5,'LOCAL']]);
+ assert.equal(JSON.stringify(messages.find(m=>m.opts.destination==='REMOTE').data).includes('targetId'),false);
+ messages.length=0;
+ await publishHistory(obr,historyEvent('undo','self',rows),rows);
+ assert.equal(messages.length,1);
+});
