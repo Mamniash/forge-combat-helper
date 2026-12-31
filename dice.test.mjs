@@ -1,4 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {ready,diceRoll,saveNotation,saveTotals,SOURCE} from './dice.js';
+test('Each target gets its own signed d4 dice',()=>{
+ const targets=[{mod:2,blessed:true,cursed:true},{mod:-1,cursed:true}];
+ assert.equal(saveNotation(targets),'1d20#FC0+2+1d4#Bless0-1d4#Bane0, 1d20#FC1-1-1d4#Bane1');
+ const groups=[['FC0',10],['Bless0',4],['Bane0',2],['FC1',15],['Bane1',3]].map(([description,total])=>({
+  description,total,diceType:description.startsWith('FC')?'d20':'d4',
+ }));
+ const rolls=saveTotals({groups},targets);
+ assert.deepEqual(rolls.map(r=>r.total),[14,11]);
+ assert.deepEqual(rolls[0].d4,[4,-2]);
+});
 function mock(send){const handlers=new Map();const api={player:{getId:async()=>'gm',getName:async()=>'GM'},broadcast:{onMessage(c,fn){const s=handlers.get(c)||new Set();s.add(fn);handlers.set(c,s);return()=>s.delete(fn);},sendMessage:async(c,d,o)=>send(c,d,o,emit)}};function emit(c,d){for(const fn of handlers.get(c)||[])fn({data:d});}return {api,emit,count:()=>[...handlers.values()].reduce((s,x)=>s+x.size,0)};}
 test('ready request only local; matching reply; cleanup',async()=>{const m=mock((c,d,o,emit)=>{assert.equal(o.destination,'LOCAL');emit(c,{requestId:'wrong',ready:true});emit(c,{requestId:d.requestId,ready:true});});await ready(m.api,30);assert.equal(m.count(),0);});
 test('missing Dice+ rejects instead of using local dice',async()=>{const m=mock(()=>{});await assert.rejects(ready(m.api,5),/Dice/);assert.equal(m.count(),0);});
