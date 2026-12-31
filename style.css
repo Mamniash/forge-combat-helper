@@ -24,12 +24,7 @@
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { padding: 10px; }
 [hidden] { display: none !important; }
-main { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
-.heading { display: flex; align-items: center; gap: 9px; min-width: 0; }
-h1 { font-size: 15px; font-weight: 700; margin: 0; white-space: nowrap; }
-.count { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.count b { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+main { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 fieldset { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; margin: 0; border: 0; padding: 0; gap: 9px; }
 .settings { position: relative; background: var(--surface); padding: 9px; border: 1px solid var(--border); border-radius: 10px; }
 .fields { display: grid; grid-template-columns: 67px 57px minmax(0, 1fr); gap: 7px; }
@@ -49,8 +44,7 @@ input[type=number] { appearance: textfield; font-variant-numeric: tabular-nums; 
 input[type=number]::-webkit-inner-spin-button { appearance: none; }
 select { appearance: none; padding-right: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m3 4 3 3 3-3' fill='none' stroke='%23a6a4b7' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-position: right 6px center; background-repeat: no-repeat; background-size: 12px; cursor: pointer; }
 select option { background: var(--paper); color: var(--text); }
-.icon { display: grid; place-items: center; flex: none; width: 33px; padding: 0; background: var(--surface); border-radius: 9px; }
-.icon svg, .empty svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.empty svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .list-area { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .empty { display: flex; align-items: center; justify-content: center; flex: 1; gap: 7px; color: var(--muted); border: 1px dashed var(--border); border-radius: 10px; font-size: 12px; min-height: 46px; }
 .empty svg { width: 17px; height: 17px; }

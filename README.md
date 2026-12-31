@@ -1,4 +1,4 @@
-# Forge Combat Helper 0.13.0
+# Forge Combat Helper 0.13.1
 
 Панель участников Owlbear Rodeo: спасы через Dice Forge, применение урона к Forge.
 

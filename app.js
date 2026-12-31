@@ -77,10 +77,9 @@ function message(text){
 function reset(){message('');results=[];$('panel').dataset.phase='setup';$('results').replaceChildren();$('targets').hidden=false;$('empty-targets').hidden=targets.length>0;}
 async function check(){if(!await OBR.scene.isReady())throw Error('Открой сцену');const id=String(sceneEpoch);if(sceneId&&sceneId!==id){targets=[];missing=[];reset();throw Error('Сцена изменилась');}sceneId=id;}
 function bind(id,fn){$(id).onclick=async()=>{if(busy)return;message('');busy=true;const version=sceneEpoch;$('controls').disabled=true;$('controls').setAttribute('aria-busy','true');$(id).classList.add('working');try{await check();await fn();}catch(e){if(id==='roll'){lock(false);reset();}message(e.message);}finally{busy=false;$(id).classList.remove('working');$('controls').setAttribute('aria-busy','false');$('controls').disabled=false;if(version!==sceneEpoch){targets=[];missing=[];reset();}lock(locked);if(pendingIds&&!locked){const ids=pendingIds;pendingIds=null;await loadTargets(ids).catch(e=>message(e.message));}persist();}};}
-$('close').onclick=()=>{persist();return OBR.action.close();};
 for(const k of ['ability','dc','damage','success'])$(k).oninput=()=>{reset();persist();if(k==='ability'&&selectedIds.length)loadTargets(selectedIds,true).catch(e=>message(e.message));};
 function renderTargets(){
- $('count').textContent=String(targets.length);$('empty-targets').hidden=targets.length>0;
+ $('empty-targets').hidden=targets.length>0;
  $('empty-message').textContent=missing.length?'Forge ещё не загрузил характеристики':'Выдели токены на карте';
  $('roll').disabled=!targets.length||missing.length>0;
  $('targets').innerHTML=targets.map((t,i)=>`<div class="target"><strong title="${esc(t.notes)}">${esc(t.name)} <small>${t.mod>=0?'+':''}${t.mod}</small></strong><select data-i="${i}" data-field="mode" aria-label="Бросок ${esc(t.name)}"><option value="0">Обыч.</option><option value="1">Преим.</option><option value="-1">Помеха</option></select><select data-i="${i}" data-field="defense" aria-label="Защита ${esc(t.name)}"><option value="normal">×1</option><option value="resist">½</option><option value="immune">0</option><option value="vulnerable">×2</option></select></div>`).join('');
