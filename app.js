@@ -1,25 +1,24 @@
 import OBR from './sdk.js';
-import {enableDragging,panelId} from './panel.js';
-import {PREFIX as P,number,damage,health} from './core.js';
+import {number,damage} from './core.js';
 import {ready,diceRoll,saveNotation,saveTotals,SOURCE} from './dice.js';
-import {RESULT_KEY,publicResults} from './shared.js';
 import {historyEvent,publishHistory} from './history.js';
 import './theme.js';
 import {readTargets} from './targets.js';
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let targets=[],results=[],undo=null,sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,pendingIds=null,locked=false;
+let targets=[],results=[],sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,pendingIds=null,locked=false;
 let storageKey=null,totalDamage=0,selectedIds=[],missing=[];
-let publicState='rolled',publishQueue=Promise.resolve();
+let gm=false;
 const fields=['ability','dc','damage','success','visibility'];
 function persist(){
  if(!storageKey)return;
- try{localStorage.setItem(storageKey,JSON.stringify({targets,results,applied:!!results.applied,undo,locked,totalDamage,publicState,fields:Object.fromEntries(fields.map(k=>[k,$(k).value]))}));}
+ try{localStorage.setItem(storageKey,JSON.stringify({targets,results,locked,totalDamage,fields:Object.fromEntries(fields.map(k=>[k,$(k).value]))}));}
  catch{message('Не удалось сохранить панель в браузере');}
 }
 async function restore(){
  const epoch=sceneEpoch,meta=await OBR.scene.getMetadata(),key=SOURCE+'/scene-id';
  let id=meta[key];
- if(!id){id=crypto.randomUUID();await OBR.scene.setMetadata({[key]:id});}
+ if(!id&&gm){id=crypto.randomUUID();await OBR.scene.setMetadata({[key]:id});}
+ if(!id)return false;
  const player=await OBR.player.getId();if(epoch!==sceneEpoch)return false;
  // Retire only the derived collection cache from the old import feature.
  const cacheKey='forge-combat-helper-catalog/'+player;
@@ -31,17 +30,11 @@ async function restore(){
  let saved;try{saved=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{return false;}
  if(!saved)return false;
  for(const k of fields)if(typeof saved.fields?.[k]==='string')$(k).value=saved.fields[k];
- targets=saved.targets||[];missing=[];results=saved.results||[];results.applied=!!saved.applied;
- undo=saved.undo;sceneId=String(sceneEpoch);if(undo)undo.sceneId=sceneId;
- totalDamage=saved.totalDamage||0;publicState=saved.publicState||'rolled';
+ targets=saved.targets||[];missing=[];results=saved.applied?[]:saved.results||[];
+ totalDamage=saved.totalDamage||0;
  renderTargets();if(results.length)renderResults();
- if(publicState==='undone')$('panel').dataset.phase='undone';lock(!!saved.locked);$('apply').disabled=!results.length||!!results.applied;$('undo').disabled=!undo;
+ lock(!!results.length);
  return true;
-}
-function publish(){
- persist(); const epoch=sceneEpoch,data=results.length?publicResults(results,publicState):null;
- publishQueue=publishQueue.catch(()=>{}).then(async()=>{if(epoch!==sceneEpoch||!await OBR.scene.isReady()||await OBR.player.getRole()!=='GM')return;await OBR.scene.setMetadata({[RESULT_KEY]:data});});
- return publishQueue.catch(()=>message('Не удалось обновить результаты для игроков'));
 }
 function lock(value){locked=value;if(value){targetVersion++;pendingIds=null;}for(const id of ['ability','dc','damage','success','visibility'])$(id).disabled=value;$('roll').disabled=!!(value&&results.length)||!targets.length||missing.length>0;}
 function message(text){
@@ -49,14 +42,10 @@ function message(text){
  error.textContent=text;
  error.hidden=!text;
 }
-async function record(event,targets){
- try{await publishHistory(OBR,event,targets);}
- catch(e){console.warn('Dice Forge history',e);message('Не удалось обновить историю');}
-}
-function reset(){message('');results=[];$('panel').dataset.phase='setup';$('results').replaceChildren();$('apply').disabled=true;$('targets').hidden=false;$('empty-targets').hidden=targets.length>0;}
-async function check(){if(await OBR.player.getRole()!=='GM')throw Error('Только для мастера');if(!await OBR.scene.isReady())throw Error('Открой сцену');const id=String(sceneEpoch);if(sceneId&&sceneId!==id){targets=[];missing=[];undo=null;reset();$('undo').disabled=true;throw Error('Сцена изменилась');}sceneId=id;}
-function bind(id,fn){$(id).onclick=async()=>{if(busy)return;message('');busy=true;const version=sceneEpoch;$('controls').disabled=true;$('controls').setAttribute('aria-busy','true');$(id).classList.add('working');try{await check();await fn();}catch(e){if(id==='roll'&&!results.length)lock(false);message(e.message);}finally{busy=false;$(id).classList.remove('working');$('controls').setAttribute('aria-busy','false');$('controls').disabled=false;$('apply').disabled=!results.length||!!results.applied;$('undo').disabled=!undo;if(version!==sceneEpoch){targets=[];missing=[];undo=null;reset();$('undo').disabled=true;}lock(locked);if(pendingIds&&!locked){const ids=pendingIds;pendingIds=null;await loadTargets(ids).catch(e=>message(e.message));}persist();}};}
-$('close').onclick=()=>{persist();return OBR.popover.close(SOURCE+'/panel');};
+function reset(){message('');results=[];$('panel').dataset.phase='setup';$('results').replaceChildren();$('targets').hidden=false;$('empty-targets').hidden=targets.length>0;}
+async function check(){if(!await OBR.scene.isReady())throw Error('Открой сцену');const id=String(sceneEpoch);if(sceneId&&sceneId!==id){targets=[];missing=[];reset();throw Error('Сцена изменилась');}sceneId=id;}
+function bind(id,fn){$(id).onclick=async()=>{if(busy)return;message('');busy=true;const version=sceneEpoch;$('controls').disabled=true;$('controls').setAttribute('aria-busy','true');$(id).classList.add('working');try{await check();await fn();}catch(e){if(id==='roll'){lock(false);reset();}message(e.message);}finally{busy=false;$(id).classList.remove('working');$('controls').setAttribute('aria-busy','false');$('controls').disabled=false;if(version!==sceneEpoch){targets=[];missing=[];reset();}lock(locked);if(pendingIds&&!locked){const ids=pendingIds;pendingIds=null;await loadTargets(ids).catch(e=>message(e.message));}persist();}};}
+$('close').onclick=()=>{persist();return OBR.action.close();};
 $('visibility').onchange=persist;
 for(const k of ['ability','dc','damage','success'])$(k).oninput=()=>{reset();persist();if(k==='ability'&&selectedIds.length)loadTargets(selectedIds,true).catch(e=>message(e.message));};
 function renderTargets(){
@@ -75,18 +64,25 @@ async function loadTargets(ids,force=false){
  const active=()=>version===targetVersion&&epoch===sceneEpoch&&!locked;
  if(!active())return;
  const next=readTargets(items,$('ability').value,targets);
+ if(!gm)for(const target of next.targets){
+  delete target.hp;delete target.temp;target.notes='';
+ }
  if(!force&&JSON.stringify(next.targets)===JSON.stringify(targets)&&JSON.stringify(next.missing)===JSON.stringify(missing))return;
  targets=next.targets;missing=next.missing;reset();renderTargets();message(selectionMessage());persist();
 }
 function renderResults(){
- $('targets').hidden=true;$('empty-targets').hidden=true;$('panel').dataset.phase=results.applied?'applied':'rolled';
- $('results').innerHTML=`<div class="result-banner"><span>Базовый урон</span><strong>${totalDamage}</strong><span>${results.filter(r=>r.save.success).length}/${results.length} спаслись</span></div><table><thead><tr><th>Цель</th><th>Спас</th><th>Урон</th><th>Хиты</th></tr></thead><tbody>${results.map((r,i)=>`<tr><td>${esc(r.name)}</td><td class="${r.save.success?'ok':'fail'}" title="${esc(r.save.dice.join('/'))} + ${r.mod}">${r.save.total} ${r.save.success?'✓':'×'}</td><td><input aria-label="Урон ${esc(r.name)}" type="number" min="0" step="1" data-result="${i}" value="${r.amount}"></td><td id="after${i}"></td></tr>`).join('')}</tbody></table>`;
- const preview=(r,i)=>{const h=health(r.hp,r.temp,r.amount);$('after'+i).textContent=`${r.hp}→${h.hp}`;$('after'+i).title=`Временные: ${r.temp}→${h.temp}`;};results.forEach(preview);
- $('results').querySelectorAll('input').forEach(el=>el.oninput=()=>{try{const r=results[+el.dataset.result];r.amount=number(el.value,'Урон');preview(r,+el.dataset.result);message('');publish();$('apply').disabled=false;}catch(e){$('apply').disabled=true;message(e.message);}});
- $('results').querySelectorAll('input').forEach(el=>el.disabled=!!results.applied);
+ $('targets').hidden=true;
+ $('empty-targets').hidden=true;
+ $('panel').dataset.phase='rolled';
+ $('results').innerHTML=`<div class="result-banner"><span>Базовый урон</span><strong>${totalDamage}</strong><span>${results.filter(r=>r.save.success).length}/${results.length} спаслись</span></div>
+ <table><thead><tr><th>Цель</th><th>Спас</th><th>Урон</th></tr></thead><tbody>${results.map(r=>`<tr>
+ <td>${esc(r.name)}</td><td class="${r.save.success?'ok':'fail'}">${r.save.total} ${r.save.success?'✓':'×'}</td>
+ <td>${r.amount}</td></tr>`).join('')}</tbody></table>`;
 }
 bind('roll',async()=>{
- if(results.length)return;await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage()||'Выдели токены на карте');lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value,visibility=$('visibility').value;
+ if(results.length)return;
+ if(!gm&&!(await OBR.party.getPlayers()).some(player=>player.role==='GM'))throw Error('В комнате нет мастера для подтверждения');
+ await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage()||'Выдели токены на карте');lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value,visibility=$('visibility').value;
  if(dc<1||dc>100)throw Error('СЛ: 1–100');
  const notation=$('damage').value.toLowerCase().replaceAll('к','d').replace(/\s/g,'');
  if(!/^(?:\d+d\d+|\d+)(?:[+-](?:\d+d\d+|\d+))*$/.test(notation))throw Error('Урон: например 8d6+2');
@@ -98,14 +94,17 @@ bind('roll',async()=>{
  const saves=saveTotals(sr,snapshot);
  results=snapshot.map((t,i)=>{const s={...saves[i],success:saves[i].total>=dc};return {...t,save:s,amount:damage(d.totalValue,s.success,onSuccess,t.defense)};});
  totalDamage=d.totalValue;renderResults();
- publicState='rolled';const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc});await publish();await record(event);
+ const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc});
+ await publishHistory(OBR,event,results);
+ persist();
 });
-bind('apply',async()=>{await check();if(!results.length||results.applied)throw Error('Нет новых результатов');for(const el of $('results').querySelectorAll('input')){const r=results[+el.dataset.result];r.amount=number(el.value,'Урон');health(r.hp,r.temp,r.amount);}const ids=results.map(r=>r.id);const current=await OBR.scene.items.getItems(ids);if(current.length!==ids.length)throw Error('Одна из целей удалена. Загрузите цели заново.');const changes=[];await OBR.scene.items.updateItems(ids,items=>{for(const r of results){const item=items.find(t=>t.id===r.id);const m=item.metadata;if(number(m[P+'Z005'],'Хиты')!==r.hp||number(m[P+'Z042']??0,'Временные хиты')!==r.temp)throw Error('Хиты изменились: '+r.name+'. Загрузите цели заново.');}for(const r of results){const item=items.find(t=>t.id===r.id),m=item.metadata,h=health(r.hp,r.temp,r.amount);changes.push({id:r.id,before:{hp:m[P+'Z005'],temp:m[P+'Z042']},after:h});m[P+'Z005']=h.hp;m[P+'Z042']=h.temp;}});undo={sceneId,changes,visibility:$('visibility').value,historyRows:results.map(r=>({name:r.name,amount:r.amount}))};results.applied=true;$('panel').dataset.phase='applied';$('results').querySelectorAll('input').forEach(el=>el.disabled=true);$('undo').disabled=false;publicState='applied';const event=historyEvent('damage',undo.visibility,undo.historyRows);await publish();await record(event,results);});
-bind('undo',async()=>{await check();if(!undo||undo.sceneId!==sceneId)throw Error('Нет применения для отмены');const ids=undo.changes.map(x=>x.id);if((await OBR.scene.items.getItems(ids)).length!==ids.length)throw Error('Цель удалена — отмена невозможна');await OBR.scene.items.updateItems(ids,items=>{for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(Number(m[P+'Z005'])!==c.after.hp||Number(m[P+'Z042']??0)!==c.after.temp)throw Error('После применения хиты изменились. Отмена остановлена.');}for(const c of undo.changes){const m=items.find(i=>i.id===c.id).metadata;if(c.after.hp===0&&Number(c.before.hp)>0)m['com.mamniash.dice-forge/health-undo']=crypto.randomUUID();m[P+'Z005']=c.before.hp;if(c.before.temp===undefined)delete m[P+'Z042'];else m[P+'Z042']=c.before.temp;}});const restored=undo.changes.map((c,i)=>({name:undo.historyRows?.[i]?.name||results.find(r=>r.id===c.id)?.name||'Цель',amount:undo.historyRows?.[i]?.amount??results.find(r=>r.id===c.id)?.amount}));const visibility=undo.visibility||$('visibility').value;undo=null;publicState='undone';$('panel').dataset.phase='undone';await publish();if(restored.every(row=>Number.isSafeInteger(row.amount)))await record(historyEvent('undo',visibility,restored));});
-bind('clear',async()=>{lock(false);pendingIds=null;undo=null;reset();await publish();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
+bind('clear',async()=>{lock(false);pendingIds=null;reset();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
 OBR.onReady(async()=>{
- if(await OBR.player.getRole()!=='GM'){await OBR.popover.close(panelId);return;}
- enableDragging(OBR,document.querySelector('.top'),persist,e=>message(e.message));
+ gm=await OBR.player.getRole()==='GM';
+ if(!gm){
+  $('visibility').value='everyone';
+  $('visibility').querySelector('[value="self"]').remove();
+ }
  let initializing=true;
  const refresh=async()=>{
   const epoch=sceneEpoch;initializing=true;
@@ -113,26 +112,29 @@ OBR.onReady(async()=>{
    await check();$('controls').disabled=false;await restore();
    if(epoch!==sceneEpoch)return;
    selectedIds=await OBR.player.getSelection()||[];
+   if(!gm)$("visibility").value="everyone";
    if(!locked)await loadTargets(selectedIds,true);
   }catch(e){if(epoch===sceneEpoch)message(e.message);}
   finally{if(epoch===sceneEpoch)initializing=false;}
  };
  OBR.scene.onReadyChange(async ready=>{
-  storageKey=null;sceneEpoch++;targetVersion++;lock(false);sceneId=null;targets=[];missing=[];selectedIds=[];pendingIds=null;undo=null;reset();renderTargets();$('undo').disabled=true;message('');
+  storageKey=null;sceneEpoch++;targetVersion++;lock(false);sceneId=null;targets=[];missing=[];selectedIds=[];pendingIds=null;reset();renderTargets();message('');
   if(ready)await refresh();
  });
  function updateSelection(ids){
-  if(locked||initializing)return;
+  if(initializing)return;
   if(busy){pendingIds=ids;return;}
   loadTargets(ids).catch(e=>{targets=[];missing=[];reset();renderTargets();message(e.message);});
  }
  OBR.player.onChange(player=>{
-  if(player.role!=='GM'){void OBR.popover.close(panelId);return;}
+  if((player.role==='GM')!==gm){void OBR.action.close();return;}
   const ids=player.selection||[];
   if(JSON.stringify([...ids].sort())===JSON.stringify([...selectedIds].sort()))return;
-  selectedIds=ids;updateSelection(ids);
+  selectedIds=ids;
+  if(locked&&!busy)lock(false);
+  updateSelection(ids);
  });
  // The selected token can acquire Forge attributes without a selection change.
- OBR.scene.items.onChange(()=>{if(selectedIds.length)updateSelection(selectedIds);});
+ OBR.scene.items.onChange(()=>{if(!locked&&selectedIds.length)updateSelection(selectedIds);});
  await refresh();
 });

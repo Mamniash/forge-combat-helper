@@ -1,9 +1,15 @@
 {
   "name": "Forge Combat Helper",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "manifest_version": 1,
-  "description": "Массовые спасы и применение урона к Forge. Панель мастера.",
+  "description": "Массовые спасы и урон с подтверждением мастером в истории Dice Forge.",
   "author": "Alexander",
   "icon": "/icon.svg",
-  "background_url": "/background.html"
+  "action": {
+    "title": "Спасы и урон",
+    "icon": "/icon.svg",
+    "popover": "/index.html",
+    "width": 330,
+    "height": 510
+  }
 }
