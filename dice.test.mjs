@@ -37,13 +37,14 @@ test('Mass saves send only target IDs and proposed damage for GM confirmation',a
  const rows=[{id:'one',name:'A',amount:23,hp:30,temp:8,save:{total:9,success:false}},
   {id:'two',name:'B',amount:0,hp:40,temp:0,save:{total:15,success:true}}];
  for(const target of ['everyone','self']){
-  const event=historyEvent('saves',target,rows,{id:'hit',dc:12,ability:'dex'});
+  const event=historyEvent('saves',target,rows,{id:'hit',dc:12,ability:'dex',effects:['prone','restrained']});
   await publishHistory(obr,event,rows);
   const msg=messages.pop();
   assert.equal(msg.channel,HISTORY_CHANNEL);
   assert.equal(msg.opts.destination,target==='everyone'?'ALL':'LOCAL');
   assert.deepEqual(msg.data.proposal,[{id:'one',amount:23},{id:'two',amount:0}]);
   assert.equal(msg.data.dc,undefined);
+  assert.deepEqual(msg.data.effects,['prone','restrained']);
   assert.equal(JSON.stringify(msg.data).includes('hp'),false);
   assert.equal(JSON.stringify(msg.data).includes('temp'),false);
  }

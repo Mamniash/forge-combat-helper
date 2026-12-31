@@ -9,9 +9,27 @@ let targets=[],results=[],sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,p
 let storageKey=null,totalDamage=0,selectedIds=[],missing=[];
 let gm=false;
 const fields=['ability','dc','damage','success','visibility'];
+const effectInputs=[...$('effects').querySelectorAll('input')];
+const selectedEffects=()=>effectInputs.filter(input=>input.checked).map(input=>input.value);
+function showEffects(){
+ const checked=effectInputs.filter(input=>input.checked);
+ $('effect-summary').textContent=checked.length===0?'Без состояний':checked.length===1
+  ?checked[0].parentElement.textContent:'Выбрано: '+checked.length;
+}
+for(const input of effectInputs)input.onchange=()=>{
+ if(input.checked&&input.value.startsWith('exhaustion')){
+  for(const other of effectInputs)if(other!==input&&other.value.startsWith('exhaustion'))other.checked=false;
+ }
+ showEffects();
+ persist();
+};
+document.addEventListener('pointerdown',event=>{
+ if(!$('effects').contains(event.target))$('effects').open=false;
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')$('effects').open=false;});
 function persist(){
  if(!storageKey)return;
- try{localStorage.setItem(storageKey,JSON.stringify({targets,results,locked,totalDamage,fields:Object.fromEntries(fields.map(k=>[k,$(k).value]))}));}
+ try{localStorage.setItem(storageKey,JSON.stringify({targets,results,locked,totalDamage,effects:selectedEffects(),fields:Object.fromEntries(fields.map(k=>[k,$(k).value]))}));}
  catch{message('Не удалось сохранить панель в браузере');}
 }
 async function restore(){
@@ -30,13 +48,17 @@ async function restore(){
  let saved;try{saved=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{return false;}
  if(!saved)return false;
  for(const k of fields)if(typeof saved.fields?.[k]==='string')$(k).value=saved.fields[k];
+ for(const input of effectInputs)input.checked=Array.isArray(saved.effects)&&saved.effects.includes(input.value);
+ showEffects();
  targets=saved.targets||[];missing=[];results=saved.applied?[]:saved.results||[];
  totalDamage=saved.totalDamage||0;
  renderTargets();if(results.length)renderResults();
  lock(!!results.length);
  return true;
 }
-function lock(value){locked=value;if(value){targetVersion++;pendingIds=null;}for(const id of ['ability','dc','damage','success','visibility'])$(id).disabled=value;$('roll').disabled=!!(value&&results.length)||!targets.length||missing.length>0;}
+function lock(value){locked=value;
+ if(value)$('effects').open=false;
+ $('effects').hidden=value;if(value){targetVersion++;pendingIds=null;}for(const id of ['ability','dc','damage','success','visibility'])$(id).disabled=value;$('roll').disabled=!!(value&&results.length)||!targets.length||missing.length>0;}
 function message(text){
  const error=$('error');
  error.textContent=text;
@@ -94,11 +116,11 @@ bind('roll',async()=>{
  const saves=saveTotals(sr,snapshot);
  results=snapshot.map((t,i)=>{const s={...saves[i],success:saves[i].total>=dc};return {...t,save:s,amount:damage(d.totalValue,s.success,onSuccess,t.defense)};});
  totalDamage=d.totalValue;renderResults();
- const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc});
+ const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc,effects:selectedEffects()});
  await publishHistory(OBR,event,results);
  persist();
 });
-bind('clear',async()=>{lock(false);pendingIds=null;reset();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
+bind('clear',async()=>{for(const input of effectInputs)input.checked=false;showEffects();lock(false);pendingIds=null;reset();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
 OBR.onReady(async()=>{
  gm=await OBR.player.getRole()==='GM';
  if(!gm){
@@ -118,6 +140,7 @@ OBR.onReady(async()=>{
   finally{if(epoch===sceneEpoch)initializing=false;}
  };
  OBR.scene.onReadyChange(async ready=>{
+  for(const input of effectInputs)input.checked=false;showEffects();
   storageKey=null;sceneEpoch++;targetVersion++;lock(false);sceneId=null;targets=[];missing=[];selectedIds=[];pendingIds=null;reset();renderTargets();message('');
   if(ready)await refresh();
  });
