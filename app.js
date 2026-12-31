@@ -8,13 +8,23 @@ const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>(
 let targets=[],results=[],sceneId=null,busy=false,sceneEpoch=0,targetVersion=0,pendingIds=null,locked=false;
 let storageKey=null,totalDamage=0,selectedIds=[],missing=[];
 let gm=false;
-const fields=['ability','dc','damage','success','visibility'];
+const fields=['ability','dc','damage','success'];
 const effectInputs=[...$('effects').querySelectorAll('input')];
 const selectedEffects=()=>effectInputs.filter(input=>input.checked).map(input=>input.value);
 function showEffects(){
  const checked=effectInputs.filter(input=>input.checked);
- $('effect-summary').textContent=checked.length===0?'Без состояний':checked.length===1
-  ?checked[0].parentElement.textContent:'Выбрано: '+checked.length;
+ const summary=$('effect-summary');
+ summary.replaceChildren();
+ summary.title="";
+ if(!checked.length){
+  summary.textContent='Без состояний';
+  return;
+ }
+ for(const input of checked.slice(0,4)){
+  summary.append(input.nextElementSibling.cloneNode(true));
+ }
+ if(checked.length>4)summary.append('+'+(checked.length-4));
+ summary.title=checked.map(input=>input.parentElement.textContent).join(', ');
 }
 for(const input of effectInputs)input.onchange=()=>{
  if(input.checked&&input.value.startsWith('exhaustion')){
@@ -58,7 +68,7 @@ async function restore(){
 }
 function lock(value){locked=value;
  if(value)$('effects').open=false;
- $('effects').hidden=value;if(value){targetVersion++;pendingIds=null;}for(const id of ['ability','dc','damage','success','visibility'])$(id).disabled=value;$('roll').disabled=!!(value&&results.length)||!targets.length||missing.length>0;}
+ $('effects').hidden=value;if(value){targetVersion++;pendingIds=null;}for(const id of ['ability','dc','damage','success'])$(id).disabled=value;$('roll').disabled=!!(value&&results.length)||!targets.length||missing.length>0;}
 function message(text){
  const error=$('error');
  error.textContent=text;
@@ -68,7 +78,6 @@ function reset(){message('');results=[];$('panel').dataset.phase='setup';$('resu
 async function check(){if(!await OBR.scene.isReady())throw Error('Открой сцену');const id=String(sceneEpoch);if(sceneId&&sceneId!==id){targets=[];missing=[];reset();throw Error('Сцена изменилась');}sceneId=id;}
 function bind(id,fn){$(id).onclick=async()=>{if(busy)return;message('');busy=true;const version=sceneEpoch;$('controls').disabled=true;$('controls').setAttribute('aria-busy','true');$(id).classList.add('working');try{await check();await fn();}catch(e){if(id==='roll'){lock(false);reset();}message(e.message);}finally{busy=false;$(id).classList.remove('working');$('controls').setAttribute('aria-busy','false');$('controls').disabled=false;if(version!==sceneEpoch){targets=[];missing=[];reset();}lock(locked);if(pendingIds&&!locked){const ids=pendingIds;pendingIds=null;await loadTargets(ids).catch(e=>message(e.message));}persist();}};}
 $('close').onclick=()=>{persist();return OBR.action.close();};
-$('visibility').onchange=persist;
 for(const k of ['ability','dc','damage','success'])$(k).oninput=()=>{reset();persist();if(k==='ability'&&selectedIds.length)loadTargets(selectedIds,true).catch(e=>message(e.message));};
 function renderTargets(){
  $('count').textContent=String(targets.length);$('empty-targets').hidden=targets.length>0;
@@ -104,29 +113,25 @@ function renderResults(){
 bind('roll',async()=>{
  if(results.length)return;
  if(!gm&&!(await OBR.party.getPlayers()).some(player=>player.role==='GM'))throw Error('В комнате нет мастера для подтверждения');
- await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage()||'Выдели токены на карте');lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value,visibility=$('visibility').value;
+ await loadTargets(selectedIds,true);if(missing.length||!targets.length)throw Error(selectionMessage()||'Выдели токены на карте');lock(true);persist();await check();reset();const epoch=sceneEpoch,snapshot=targets.map(t=>({...t})),dc=number($('dc').value,'СЛ'),onSuccess=$('success').value;
  if(dc<1||dc>100)throw Error('СЛ: 1–100');
  const notation=$('damage').value.toLowerCase().replaceAll('к','d').replace(/\s/g,'');
  if(!/^(?:\d+d\d+|\d+)(?:[+-](?:\d+d\d+|\d+))*$/.test(notation))throw Error('Урон: например 8d6+2');
  for(const [full,n,d] of notation.matchAll(/(\d+)d(\d+)/g))if(+n<1||+n>100||+d<2||+d>1000)throw Error('Слишком много костей');
  await ready(OBR);
- const d=/^\d+$/.test(notation)?{totalValue:Number(notation)}:await diceRoll(OBR,notation,visibility);if(epoch!==sceneEpoch)throw Error('Сцена изменилась');
+ const d=/^\d+$/.test(notation)?{totalValue:Number(notation)}:await diceRoll(OBR,notation);if(epoch!==sceneEpoch)throw Error('Сцена изменилась');
  if(!Number.isSafeInteger(d.totalValue)||d.totalValue<0)throw Error('Некорректный результат урона');
- const sr=await diceRoll(OBR,saveNotation(snapshot),visibility);if(epoch!==sceneEpoch)throw Error('Сцена изменилась');
+ const sr=await diceRoll(OBR,saveNotation(snapshot));if(epoch!==sceneEpoch)throw Error('Сцена изменилась');
  const saves=saveTotals(sr,snapshot);
  results=snapshot.map((t,i)=>{const s={...saves[i],success:saves[i].total>=dc};return {...t,save:s,amount:damage(d.totalValue,s.success,onSuccess,t.defense)};});
  totalDamage=d.totalValue;renderResults();
- const event=historyEvent('saves',visibility,results,{id:sr.rollId,ability:$('ability').value,dc,effects:selectedEffects()});
+ const event=historyEvent('saves','everyone',results,{id:sr.rollId,ability:$('ability').value,dc,effects:selectedEffects()});
  await publishHistory(OBR,event,results);
  persist();
 });
 bind('clear',async()=>{for(const input of effectInputs)input.checked=false;showEffects();lock(false);pendingIds=null;reset();selectedIds=await OBR.player.getSelection()||[];await loadTargets(selectedIds,true);});
 OBR.onReady(async()=>{
  gm=await OBR.player.getRole()==='GM';
- if(!gm){
-  $('visibility').value='everyone';
-  $('visibility').querySelector('[value="self"]').remove();
- }
  let initializing=true;
  const refresh=async()=>{
   const epoch=sceneEpoch;initializing=true;
@@ -134,7 +139,6 @@ OBR.onReady(async()=>{
    await check();$('controls').disabled=false;await restore();
    if(epoch!==sceneEpoch)return;
    selectedIds=await OBR.player.getSelection()||[];
-   if(!gm)$("visibility").value="everyone";
    if(!locked)await loadTargets(selectedIds,true);
   }catch(e){if(epoch===sceneEpoch)message(e.message);}
   finally{if(epoch===sceneEpoch)initializing=false;}

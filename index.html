@@ -21,35 +21,34 @@
         </div>
         <div class="fields secondary-fields">
           <label>При успехе<select id="success"><option value="half">½ урона</option><option value="zero">Без урона</option><option value="full">Полный</option></select></label>
-          <label>Видимость<select id="visibility"><option value="self">Только я</option><option value="everyone" selected>Все</option></select></label>
+          <details id="effects">
+            <summary><span>При провале</span><span id="effect-summary">Без состояний</span></summary>
+            <div class="effect-list">
+              <label><input type="checkbox" value="prone"><svg aria-hidden="true"><use href="conditions.svg#prone"/></svg>Сбит с ног</label>
+              <label><input type="checkbox" value="grappled"><svg aria-hidden="true"><use href="conditions.svg#grappled"/></svg>Схвачен</label>
+              <label><input type="checkbox" value="restrained"><svg aria-hidden="true"><use href="conditions.svg#restrained"/></svg>Опутан</label>
+              <label><input type="checkbox" value="stunned"><svg aria-hidden="true"><use href="conditions.svg#stunned"/></svg>Ошеломлён</label>
+              <label><input type="checkbox" value="unconscious"><svg aria-hidden="true"><use href="conditions.svg#unconscious"/></svg>Без сознания</label>
+              <label><input type="checkbox" value="incapacitated"><svg aria-hidden="true"><use href="conditions.svg#incapacitated"/></svg>Недееспособен</label>
+              <label><input type="checkbox" value="paralyzed"><svg aria-hidden="true"><use href="conditions.svg#paralyzed"/></svg>Парализован</label>
+              <label><input type="checkbox" value="petrified"><svg aria-hidden="true"><use href="conditions.svg#petrified"/></svg>Окаменел</label>
+              <label><input type="checkbox" value="blinded"><svg aria-hidden="true"><use href="conditions.svg#blinded"/></svg>Ослеплён</label>
+              <label><input type="checkbox" value="frightened"><svg aria-hidden="true"><use href="conditions.svg#frightened"/></svg>Испуган</label>
+              <label><input type="checkbox" value="charmed"><svg aria-hidden="true"><use href="conditions.svg#charmed"/></svg>Очарован</label>
+              <label><input type="checkbox" value="poisoned"><svg aria-hidden="true"><use href="conditions.svg#poisoned"/></svg>Отравлен</label>
+              <label><input type="checkbox" value="invisible"><svg aria-hidden="true"><use href="conditions.svg#invisible"/></svg>Невидим</label>
+              <label><input type="checkbox" value="concentration"><svg aria-hidden="true"><use href="conditions.svg#concentration"/></svg>Концентрация</label>
+              <label><input type="checkbox" value="burning"><svg aria-hidden="true"><use href="conditions.svg#burning"/></svg>Горит</label>
+              <label><input type="checkbox" value="blessed"><svg aria-hidden="true"><use href="conditions.svg#blessed"/></svg>Благословлён</label>
+              <label><input type="checkbox" value="cursed"><svg aria-hidden="true"><use href="conditions.svg#cursed"/></svg>Проклят</label>
+              <label><input type="checkbox" value="exhaustionI"><svg aria-hidden="true"><use href="conditions.svg#exhaustionI"/></svg>Истощение I</label>
+              <label><input type="checkbox" value="exhaustionII"><svg aria-hidden="true"><use href="conditions.svg#exhaustionII"/></svg>Истощение II</label>
+              <label><input type="checkbox" value="exhaustionIII"><svg aria-hidden="true"><use href="conditions.svg#exhaustionIII"/></svg>Истощение III</label>
+              <label><input type="checkbox" value="exhaustionIV"><svg aria-hidden="true"><use href="conditions.svg#exhaustionIV"/></svg>Истощение IV</label>
+              <label><input type="checkbox" value="exhaustionV"><svg aria-hidden="true"><use href="conditions.svg#exhaustionV"/></svg>Истощение V</label>
+            </div>
+          </details>
         </div>
-        <details id="effects">
-          <summary>При провале <span id="effect-summary">Без состояний</span></summary>
-          <div class="effect-list">
-            <label><input type="checkbox" value="prone">Сбит с ног</label>
-            <label><input type="checkbox" value="grappled">Схвачен</label>
-            <label><input type="checkbox" value="restrained">Опутан</label>
-            <label><input type="checkbox" value="stunned">Ошеломлён</label>
-            <label><input type="checkbox" value="unconscious">Без сознания</label>
-            <label><input type="checkbox" value="incapacitated">Недееспособен</label>
-            <label><input type="checkbox" value="paralyzed">Парализован</label>
-            <label><input type="checkbox" value="petrified">Окаменел</label>
-            <label><input type="checkbox" value="blinded">Ослеплён</label>
-            <label><input type="checkbox" value="frightened">Испуган</label>
-            <label><input type="checkbox" value="charmed">Очарован</label>
-            <label><input type="checkbox" value="poisoned">Отравлен</label>
-            <label><input type="checkbox" value="invisible">Невидим</label>
-            <label><input type="checkbox" value="concentration">Концентрация</label>
-            <label><input type="checkbox" value="burning">Горит</label>
-            <label><input type="checkbox" value="blessed">Благословлён</label>
-            <label><input type="checkbox" value="cursed">Проклят</label>
-            <label><input type="checkbox" value="exhaustionI">Истощение I</label>
-            <label><input type="checkbox" value="exhaustionII">Истощение II</label>
-            <label><input type="checkbox" value="exhaustionIII">Истощение III</label>
-            <label><input type="checkbox" value="exhaustionIV">Истощение IV</label>
-            <label><input type="checkbox" value="exhaustionV">Истощение V</label>
-          </div>
-        </details>
       </div>
       <div class="list-area">
         <div id="error" role="alert" hidden></div>
