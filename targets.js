@@ -23,7 +23,8 @@ export function readTargets(items,ability,previous=[]){
   const old=previous.find(t=>t.id===item.id);
   const states=m['com.mamniash.dice-forge/conditions'];
   const has=id=>Array.isArray(states?.[id])&&states[id].length>0;
-  targets.push({id:item.id,name,blessed:has('blessed'),cursed:has('cursed'),hp:number(m[P+'Z005'],'Хиты '+name),temp:number(m[P+'Z042']??0,'Временные хиты '+name),mod:saveModifier(m,ability)-exhaustionPenalty(m),mode:old?.mode||0,defense:old?.defense||'normal',notes:`Сопротивления: ${m[P+'Z031']||'—'}; иммунитеты: ${m[P+'Z032']||'—'}; уязвимости: ${m[P+'Z030']||'—'}`});
+  const exhaustion=exhaustionPenalty(m);
+  targets.push({id:item.id,name,exhaustion,blessed:has('blessed'),cursed:has('cursed'),hp:number(m[P+'Z005'],'Хиты '+name),temp:number(m[P+'Z042']??0,'Временные хиты '+name),mod:saveModifier(m,ability)-exhaustion,mode:old?.mode||0,defense:old?.defense||'normal',notes:`Сопротивления: ${m[P+'Z031']||'—'}; иммунитеты: ${m[P+'Z032']||'—'}; уязвимости: ${m[P+'Z030']||'—'}`});
  }
  return {targets,missing};
 }
